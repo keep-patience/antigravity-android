@@ -2,7 +2,6 @@ package com.agy.util;
 
 import android.content.Context;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Environment;
 import android.provider.DocumentsContract;
 import android.util.Log;
@@ -10,7 +9,8 @@ import android.util.Log;
 import java.io.File;
 
 /**
- * Resolves Storage Access Framework (SAF) tree URIs to real filesystem paths.
+ * Resolves Storage Access Framework (SAF) tree URIs to real filesystem paths,
+ * including Android 13 Downloads provider formats (raw:, msf:, msd:, numeric IDs).
  */
 public final class DocumentsContractHelper {
 
@@ -28,7 +28,14 @@ public final class DocumentsContractHelper {
             if (documentId == null) {
                 return null;
             }
+            String authority = treeUri.getAuthority();
             String baseStorage = Environment.getExternalStorageDirectory().getAbsolutePath();
+
+            // Android 10–13 Downloads provider may return raw:/storage/... directly.
+            if (documentId.startsWith("raw:")) {
+                String rawPath = documentId.substring("raw:".length());
+                return rawPath.isEmpty() ? null : rawPath;
+            }
 
             // Format is often "primary:Documents/my-project" or "<volume-uuid>:folder"
             if (documentId.startsWith("primary:")) {
@@ -37,6 +44,31 @@ public final class DocumentsContractHelper {
                     subPath = subPath.substring(1);
                 }
                 return subPath.isEmpty() ? baseStorage : new File(baseStorage, subPath).getAbsolutePath();
+            }
+
+            // Android 11–13 MediaStore virtual document IDs (msf:/msd:) cannot be mapped by naive concat.
+            if (documentId.startsWith("msf:") || documentId.startsWith("msd:")) {
+                File downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                if (downloads != null && downloads.isDirectory()) {
+                    Log.w(TAG, "msf/msd tree URI cannot map to a direct subdir; using Downloads root");
+                    return downloads.getAbsolutePath();
+                }
+                return null;
+            }
+
+            // Downloads provider numeric document IDs (Issue #41).
+            if ("com.android.providers.downloads.documents".equals(authority)
+                    && documentId.matches("\\d+")) {
+                File downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                if (downloads != null && downloads.isDirectory()) {
+                    File candidate = new File(downloads, documentId);
+                    if (candidate.exists()) {
+                        return candidate.getAbsolutePath();
+                    }
+                    Log.w(TAG, "numeric Downloads tree ID " + documentId + " not resolvable directly; using Downloads root");
+                    return downloads.getAbsolutePath();
+                }
+                return null;
             }
 
             String[] parts = documentId.split(":");
@@ -57,7 +89,15 @@ public final class DocumentsContractHelper {
             }
 
             String cleanDocId = documentId.startsWith("/") ? documentId.substring(1) : documentId;
-            return cleanDocId.isEmpty() ? baseStorage : new File(baseStorage, cleanDocId).getAbsolutePath();
+            if (cleanDocId.isEmpty()) {
+                return baseStorage;
+            }
+            File resolved = new File(baseStorage, cleanDocId);
+            if (resolved.exists()) {
+                return resolved.getAbsolutePath();
+            }
+            Log.w(TAG, "tree document ID did not match an existing path: " + documentId);
+            return null;
         } catch (Throwable t) {
             Log.w(TAG, "Error resolving tree uri to path: " + treeUri, t);
             return null;

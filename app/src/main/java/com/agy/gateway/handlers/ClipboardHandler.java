@@ -1,10 +1,13 @@
 package com.agy.gateway.handlers;
 
 import android.content.ClipData;
+import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PersistableBundle;
 import android.util.Log;
 
 import org.json.JSONObject;
@@ -56,16 +59,25 @@ public final class ClipboardHandler {
                 latch.await(1500, TimeUnit.MILLISECONDS);
                 resp.put("ok", true);
                 resp.put("text", clipText.get());
+                if (clipText.get().isEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    resp.put("note", "Clipboard may be empty or restricted while app lacks foreground focus (Android 10-13+)");
+                }
                 return resp;
             }
 
             // Set
-            String text = payload.optString("text", "");
+            final String text = payload.optString("text", "");
+            final boolean sensitive = payload.optBoolean("sensitive", false);
             mainHandler.post(() -> {
                 try {
                     ClipboardManager cm = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
                     if (cm != null) {
                         ClipData clip = ClipData.newPlainText("antigravity", text);
+                        if (sensitive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            PersistableBundle extras = new PersistableBundle();
+                            extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);
+                            clip.getDescription().setExtras(extras);
+                        }
                         cm.setPrimaryClip(clip);
                     }
                 } catch (Exception e) {

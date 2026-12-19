@@ -1,3 +1,32 @@
+# Antigravity for Android v2.6.0
+
+## Highlights (v2.6.0)
+
+### 1. Antigravity Core `2.42.0` (`go1.28-20261211-RC00`) & Loopback HTTP Hub Mode
+* Upgraded `modules/core/pristine/language_server.tar.gz` to upstream Antigravity Linux ARM64 `2.42.0` (`263,934,952` bytes, build `6194469217894400`).
+* Removed stale `--web_bundle_path` so the core serves its matching `2.42.0` UI and ConnectRPC schema directly.
+* Adopted authenticated UI bootstrap (`POST /auth/mint` with `x-codeium-csrf-token` and `AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP=1`).
+* Switched loopback core transport to HTTP (`--http_server_port <port>` on `http://127.0.0.1:<port>`), matching upstream Hub 2.40–2.42 behavior and eliminating failures caused by `2.42.0`'s ephemeral per-launch self-signed TLS certificate (`generateEphemeralSelfSignedCert`).
+* Added foreground stream recovery (`web/android-shims/resume_stream_recovery.js`) triggered on `agy:host-resume` and `visibilitychange`.
+* Updated OS/hardware compatibility patches (`fchmodat.py`, `resolv_redirect.py`, `sigill_handler.py`, `crash_suppressor.py`) and added `.github/workflows/sync-core.yml`.
+
+### 2. Built-in `agy-powertools` Plugin (`v2.20.10`) with Android WebView Bridge
+* Bundled `plugins/agy-powertools/` (excluding desktop installer artifacts and `node_modules`) and staged it into `assets/plugins/agy-powertools`.
+* Added `PowertoolsInstaller.java` to unpack the plugin non-destructively into `$HOME/.gemini/config/plugins/agy-powertools`, enable it in `config.json`, and seed Android-safe default settings without overwriting existing user data.
+* Added `plugins/agy-powertools/lib/android-webview-bridge.mjs` + `PowertoolsBridgeProxy.java` + `AndroidBridge.powertoolsRpc()` + `web/android-shims/powertools_loader.js` + Closure IIFE scope bridge injection in `LocalAssetServer.java` so Powertools runs natively inside Android WebView without Electron CDP.
+* Added `LoopbackSidecarProxy.java` to forward `X-Sidecar-Token` for loopback HTTP sidecar iframes (Powertools aux pane, Swarm board) despite WebView cross-site cookie restrictions.
+* Added `env/seed-packages.txt` with `nodejs` so the Powertools sidecar runtime is seeded automatically via `pkg`.
+
+### 3. Android 13 (API 33 / Tiramisu) Adaptation
+* Keeps `targetSdkVersion="28"` for SELinux W^X binary execution while compiling cleanly against API 33 `tools/android.jar`.
+* Added `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_AUDIO` permissions in `AndroidManifest.xml`.
+* Added one-time runtime `POST_NOTIFICATIONS` request, `OnBackInvokedCallback` registration/cleanup, `FLAG_GRANT_READ_URI_PERMISSION` on file choosers, and `agy:host-resume` dispatch in `MainActivity.java`.
+* Switched `FileDownloader.java` to `MediaStore.Downloads` on Android 10–13+ when `MANAGE_EXTERNAL_STORAGE` is not granted (with English user messages).
+* Updated `ActivityPainter.java` to use `WindowInsetsController` on API 30+, `ForegroundNotification.java` to attach an immutable `PendingIntent`, `NotificationHandler.java` to check `areNotificationsEnabled()` and catch `SecurityException`, `WebSettingsFactory.java` to call `setAlgorithmicDarkeningAllowed(false)` on API 33+, `ClipboardHandler.java` to support `ClipDescription.EXTRA_IS_SENSITIVE` on API 33+, `CoreInstaller.java` to use `PackageInfoFlags.of(0)` on API 33+, and `DocumentsContractHelper.java` to handle `raw:`, `msf:`, `msd:`, and numeric Downloads tree URIs (Issue #41).
+* **Known note (Issue #41):** If `run_command` fails with `fork/exec .../libloader.so: invalid argument`, disable **Enable Terminal Sandbox** in Antigravity settings.
+
+---
+
 # Antigravity for Android v2.4.1
 
 ## Спецификация пакетов релиза

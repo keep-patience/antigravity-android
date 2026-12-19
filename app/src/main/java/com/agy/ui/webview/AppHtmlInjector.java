@@ -24,6 +24,51 @@ public final class AppHtmlInjector {
     private AppHtmlInjector() {
     }
 
+    public static String injectCoreHtml(String html, AndroidBridge bridge, ThemeManager theme) {
+        String boot;
+        try {
+            JSONObject config = new JSONObject(bridge.getConfig());
+            JSONObject endpoints = new JSONObject();
+            String base = bridge.getEngineBaseUrl();
+            endpoints.put("core", base);
+            endpoints.put("core_http", base);
+            endpoints.put("enginePort", bridge.getEnginePort());
+            boot = "<script>(function(){"
+                    + "window.__APP_CONFIG__=" + config.toString() + ";"
+                    + "window.__AG_ENDPOINTS__=" + endpoints.toString() + ";"
+                    + "window.__AG_CSRF__=" + JSONObject.quote(bridge.getCsrfToken()) + ";"
+                    + "window.__AG_HOST_THEME__="
+                    + JSONObject.quote(theme != null && theme.mode() == com.agy.theme.ThemeColors.MODE_DARK ? "dark"
+                            : (theme != null && theme.mode() == com.agy.theme.ThemeColors.MODE_LIGHT ? "light" : "system")) + ";"
+                    + "window.__AG_RESOLVED_THEME__="
+                    + JSONObject.quote(theme != null ? theme.getTheme() : "light") + ";"
+                    + "window.__AG_NATIVE_BRIDGE_TOKEN__="
+                    + JSONObject.quote(bridge.getBlobBridgeToken()) + ";"
+                    + "window.AndroidBridge=window.Android;"
+                    + "window.dialog=window.dialog||{showOpenDialog:function(){return new Promise(function(resolve){window.__onDirectoryPicked=function(path){resolve(path);};if(window.Android&&typeof window.Android.openDirectoryPicker==='function'){window.Android.openDirectoryPicker();}else{resolve(null);}});}};"
+                    + "})();</script>"
+                    + "<script src=\"/__agy_android__/startup_ready.js\"></script>"
+                    + "<script src=\"/__agy_android__/resume_stream_recovery.js\"></script>"
+                    + "<script src=\"/__agy_android__/powertools_loader.js\"></script>";
+        } catch (Exception e) {
+            Log.w(TAG, "core html injection failed", e);
+            return html;
+        }
+        int head = html.indexOf("<head>");
+        if (head >= 0) {
+            int at = head + "<head>".length();
+            return html.substring(0, at) + "\n" + boot + html.substring(at);
+        }
+        int headAttr = html.indexOf("<head ");
+        if (headAttr >= 0) {
+            int close = html.indexOf('>', headAttr);
+            if (close >= 0) {
+                return html.substring(0, close + 1) + "\n" + boot + html.substring(close + 1);
+            }
+        }
+        return boot + html;
+    }
+
     public static String inject(String html, AndroidBridge bridge, ThemeManager theme) {
         String boot;
         try {

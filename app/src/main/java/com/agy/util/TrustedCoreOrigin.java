@@ -9,8 +9,11 @@ public final class TrustedCoreOrigin {
     }
 
     public static boolean matches(Uri uri, int expectedPort) {
-        return uri != null
-                && "https".equalsIgnoreCase(uri.getScheme())
+        if (uri == null) {
+            return false;
+        }
+        String scheme = uri.getScheme();
+        return ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
                 && "127.0.0.1".equals(uri.getHost())
                 && uri.getUserInfo() == null
                 && uri.getPort() == expectedPort;

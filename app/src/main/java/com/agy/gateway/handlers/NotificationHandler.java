@@ -68,6 +68,11 @@ public final class NotificationHandler {
                 resp.put("error", "NotificationManager unavailable");
                 return resp;
             }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && !manager.areNotificationsEnabled()) {
+                resp.put("ok", false);
+                resp.put("error", "Notifications disabled by user (grant POST_NOTIFICATIONS on Android 13+)");
+                return resp;
+            }
 
             int icon = context.getResources().getIdentifier("ic_notification", "drawable", context.getPackageName());
             if (icon == 0) {
@@ -90,7 +95,13 @@ public final class NotificationHandler {
                 builder.setProgress(0, 0, true);
             }
 
-            manager.notify(tag, id, builder.build());
+            try {
+                manager.notify(tag, id, builder.build());
+            } catch (SecurityException se) {
+                resp.put("ok", false);
+                resp.put("error", "POST_NOTIFICATIONS permission denied: " + se.getMessage());
+                return resp;
+            }
 
             resp.put("ok", true);
             resp.put("tag", tag);

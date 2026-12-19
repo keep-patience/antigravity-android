@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "namingConvention": "agy-powertools-mods-<slug>",
+  "legacyAllowlist": [
+    "agy-supplier-models",
+    "agy-colab-panel"
+  ],
+  "mods": [
+    {
+      "id": "agy-supplier-models",
+      "name": "agy-supplier-models",
+      "author": "holoiallo",
+      "repoUrl": "https://github.com/holoiallo/agy-supplier-models",
+      "releasesUrl": "https://github.com/holoiallo/agy-supplier-models/releases",
+      "category": "models",
+      "summary": {
+        "zh-CN": "将本地配置的第三方供应商模型接入 Antigravity 2.0 对话与代理流程。",
+        "en": "Use locally configured models from third-party providers in Antigravity 2.0."
+      },
+      "riskNote": {
+        "zh-CN": "第三方独立维护插件。请在安装前审阅仓库源码、运行时权限与上游服务条款，Powertools 不对其代码执行或网络请求负责。",
+        "en": "Independently maintained third-party plugin. Review its repository source, runtime scope, and upstream terms before installing; Powertools does not execute or vouch for its code."
+      },
+      "legacyCompatible": true,
+      "recommendedNaming": "agy-powertools-mods-*"
+    },
+    {
+      "id": "agy-colab-panel",
+      "name": "agy-colab-panel",
+      "author": "cyscjl",
+      "repoUrl": "https://github.com/cyscjl/agy-colab-panel",
+      "releasesUrl": "https://github.com/cyscjl/agy-colab-panel/releases",
+      "category": "compute",
+      "summary": {
+        "zh-CN": "查看 Google Colab 剩余 CU 余额、监控 RAM/GPU 占用，支持后台保活与排队抢算力。",
+        "en": "Monitor Google Colab CU balance, RAM/GPU usage, keep-alive, and auto-queue."
+      },
+      "riskNote": {
+        "zh-CN": "第三方独立维护插件。请在安装前审阅仓库源码、OAuth 权限范围与上游服务条款，Powertools 不对其代码执行或网络请求负责。",
+        "en": "Independently maintained third-party plugin. Review its repository source, OAuth scope, and upstream terms before installing; Powertools does not execute or vouch for its code."
+      },
+      "legacyCompatible": true,
+      "recommendedNaming": "agy-powertools-mods-*"
+    },
+    {
+      "id": "agy-powertools-mods-windows-tray",
+      "name": "agy-powertools-mods-windows-tray",
+      "author": "Arcueid77",
+      "repoUrl": "https://github.com/Arcueid77/agy-powertools-mods-windows-tray",
+      "releasesUrl": "https://github.com/Arcueid77/agy-powertools-mods-windows-tray/releases",
+      "category": "extension",
+      "summary": {
+        "zh-CN": "Windows x64 托盘助手，按需隐藏已最小化的 Antigravity 窗口并恢复原窗口。",
+        "en": "An opt-in Windows x64 tray helper that hides minimized Antigravity windows and restores the original windows."
+      },
+      "riskNote": {
+        "zh-CN": "社区独立维护。需用户手动启动，以普通用户权限使用 Win32 管理已核验的窗口，仅写本插件恢复记录，零网络访问。",
+        "en": "Independently maintained by the community. Started by the user, it uses Win32 at standard user privileges to manage verified windows. It writes its own recovery journal and makes no network requests."
+      },
+      "legacyCompatible": false,
+      "recommendedNaming": "agy-powertools-mods-*"
+    },
+    {
+      "id": "agy-powertools-mods-agent-commander",
+      "name": "agy-powertools-mods-agent-commander",
+      "author": "buguoshixc",
+      "repoUrl": "https://github.com/buguoshixc/agent-commander",
+      "releasesUrl": "https://github.com/buguoshixc/agent-commander/releases",
+      "category": "subagents",
+      "summary": {
+        "zh-CN": "通过标准 ACP/CLI 协议将本机 DSH、Qoder Desktop/CLI、OpenCode 等编码 Agent 接入 Powertools 子智能体与官方 MCP。",
+        "en": "Bridge local ACP/CLI coding agents (DSH, Qoder Desktop/CLI, OpenCode, Gemini CLI) into Powertools Subagents and official MCP."
+      },
+      "riskNote": {
+        "zh-CN": "社区独立维护。仅以 shell:false 启动用户本机已安装的外部 ACP/CLI 进程；只读 agent-commander 配置并读写本插件私有数据目录，不修改 app.asar、Powertools 文件或系统钥匙串，无隐式远程下载。",
+        "en": "Independently maintained by the community. Spawns locally installed external ACP/CLI agents with shell:false, reads agent-commander settings read-only, writes only its own plugin_data folder, and never touches app.asar, Powertools files, or OS keyrings."
+      },
+      "legacyCompatible": false,
+      "recommendedNaming": "agy-powertools-mods-*"
+    },
+    {
+      "id": "agy-powertools-mods-chat-images",
+      "name": "agy-powertools-mods-chat-images",
+      "author": "cccccczyi",
+      "repoUrl": "https://github.com/cccccczyi/agy-powertools-mods-chat-images",
+      "releasesUrl": "https://github.com/cccccczyi/agy-powertools-mods-chat-images/releases",
+      "category": "extension",
+      "summary": {
+        "zh-CN": "汇总当前会话图片、安装包、代码与文档，支持顶栏文件墙、源码/大图预览与消息定位。",
+        "en": "Browse images, installers, code, and docs in the current conversation with previews and message jump."
+      },
+      "riskNote": {
+        "zh-CN": "独立开源伴生插件。仅只读扫描本地 ~/.gemini/antigravity/brain/<cid>/ 与本地调试端口，零外网请求，不修改 app.asar 或 Powertools 本体。",
+        "en": "Independently maintained companion mod. Reads ~/.gemini/antigravity/brain/<cid>/ and local DevTools port only; zero outbound network requests and never modifies app.asar."
+      },
+      "legacyCompatible": false,
+      "recommendedNaming": "agy-powertools-mods-*"
+    },
+    {
+      "id": "agy-powertools-mods-auto-skill",
+      "name": "agy-powertools-mods-auto-skill",
+      "author": "buguoshixc",
+      "repoUrl": "https://github.com/buguoshixc/agy-powertools-mods-auto-skill",
+      "releasesUrl": "https://github.com/buguoshixc/agy-powertools-mods-auto-skill/releases",
+      "category": "extension",
+      "summary": {
+        "zh-CN": "零配置踩坑自动沉淀与渐进式 Skill 生长引擎：按 Rule / Skill / 本地 SQLite FTS5 记忆库三层蒸馏，监控 24 KB / 20k tokens Rule 预算并支持 Diff 预览后安全落盘。",
+        "en": "Zero-config pitfall capture and progressive Skill growth engine: 3-tier Rule/Skill/SQLite FTS5 distillation with 24 KB / 20k-token Rule budget monitoring and Diff-reviewed disk writes."
+      },
+      "riskNote": {
+        "zh-CN": "社区独立维护。注册 PostToolUse/Stop Hook（仅追加本地队列）、本地 MCP 与 127.0.0.1 鉴权右侧 Sidecar；只读对话日志、规则与 Powertools ai-providers.json 非敏感元数据；仅经用户 Diff 确认后写入 .agents/rules/、AGENTS.md 托管块或 .agents/skills/；私有 SQLite 存于自身 plugin_data 目录，Phase 1 零外网请求，不碰 app.asar、Powertools 或钥匙串/OAuth 凭据。",
+        "en": "Community-maintained. Registers PostToolUse/Stop hooks, local MCP, and token-authenticated 127.0.0.1 Sidecar. Reads transcripts, rules, and ai-providers.json metadata read-only; writes .agents/rules/, AGENTS.md, or .agents/skills/ only after Diff approval. SQLite stays in plugin_data; zero outbound network; never touches app.asar or keyrings."
+      },
+      "legacyCompatible": false,
+      "recommendedNaming": "agy-powertools-mods-*"
+    }
+  ]
+}

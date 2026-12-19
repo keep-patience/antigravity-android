@@ -1,17 +1,18 @@
-name: Build and Release Antigravity APKs
+name: Build and Release Antigravity APK
 
 on:
   push:
     tags:
       - 'v*'
     branches:
+      - main
       - dev
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release Tag (e.g. v2.4.1)'
+        description: 'Release Tag (e.g. v2.6.0)'
         required: false
-        default: 'v2.4.1'
+        default: 'v2.6.0'
       draft:
         description: 'Create Draft Release'
         type: boolean
@@ -29,7 +30,7 @@ permissions:
 
 jobs:
   build:
-    name: Build Both Release Editions
+    name: Build Standard Release APK
     runs-on: ubuntu-latest
 
     steps:
@@ -50,6 +51,11 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Install Android Build Tools & System Utilities
         run: |
           sudo apt-get update
@@ -60,7 +66,7 @@ jobs:
           VENDOR_URL: ${{ inputs.vendor_url || secrets.VENDOR_DOWNLOAD_URL }}
         run: |
           mkdir -p tools
-          
+
           # 1. Generate debug keystore if absent
           if [ ! -f "tools/debug.keystore" ]; then
             echo "[CI] Generating debug keystore..."
@@ -70,11 +76,11 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-          # 2. Setup Android API 28 android.jar if absent
+          # 2. Setup Android android.jar if absent
           if [ ! -f "tools/android.jar" ]; then
-            echo "[CI] Fetching android.jar (API 28)..."
-            curl -fsSL -o tools/android.jar "https://github.com/Sable/android-platforms/raw/master/android-28/android.jar" || \
-            curl -fsSL -o tools/android.jar "https://raw.githubusercontent.com/iBotPeaches/platform_frameworks_base/master/android-28.jar"
+            echo "[CI] Fetching android.jar (API 33)..."
+            curl -fsSL -o tools/android.jar "https://github.com/Sable/android-platforms/raw/master/android-33/android.jar" || \
+            curl -fsSL -o tools/android.jar "https://github.com/Sable/android-platforms/raw/master/android-28/android.jar"
           fi
 
           # 3. Setup R8 / D8 compiler jar if absent
@@ -92,18 +98,18 @@ jobs:
             export AGY_HOME="$PWD/vendor"
           fi
 
+      - name: Build Env Assets Manifest (with nodejs seed package)
+        run: |
+          bash env/build.sh assets
+
       - name: Build Standard Release APK (dist/antigravity.apk)
         run: |
           bash build.sh
 
-      - name: Build Region Bypass Release APK (dist/antigravity-region-bypass.apk)
-        run: |
-          bash build.sh --region-bypass
-
       - name: Compute Cryptographic Checksums
         run: |
           cd dist
-          sha256sum antigravity.apk antigravity-region-bypass.apk > SHA256SUMS.txt
+          sha256sum antigravity.apk > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Upload Build Artifacts
@@ -112,7 +118,6 @@ jobs:
           name: antigravity-binaries
           path: |
             dist/antigravity.apk
-            dist/antigravity-region-bypass.apk
             dist/SHA256SUMS.txt
 
       - name: Publish GitHub Release
@@ -126,12 +131,11 @@ jobs:
           make_latest: true
           files: |
             dist/antigravity.apk
-            dist/antigravity-region-bypass.apk
             dist/SHA256SUMS.txt
           body: |
             <div align="center">
-              <h3>Antigravity for Android</h3>
-              <p>Autonomous AI Coding Environment &bull; Native Bionic Userspace &bull; ARM64</p>
+              <h3>Antigravity for Android v2.6.0</h3>
+              <p>Core 2.42.0 &bull; Built-in agy-powertools v2.20.10 &bull; Android 13 Adapted &bull; ARM64</p>
             </div>
 
             ---
@@ -140,25 +144,18 @@ jobs:
 
             | Package | Description |
             | :--- | :--- |
-            | **`antigravity.apk`** | Standard production release with native bionic engine (com.agy, port 45157) |
-            | **`antigravity-region-bypass.apk`** | Region bypass edition with account eligibility check bypass (com.agy, port 45157) |
-            | **`SHA256SUMS.txt`** | Cryptographic checksums for package integrity verification |
+            | **`antigravity.apk`** | Standard release with Antigravity Core `2.42.0`, built-in `agy-powertools` `v2.20.10`, and Android 13 adaptation (`com.agy`, port `45157`) |
+            | **`SHA256SUMS.txt`** | Cryptographic checksum for package integrity verification |
 
             ---
 
-            ### Key Highlights in this Release
+            ### Key Highlights in v2.6.0
 
-            * **Built-in Web Terminal & PTY Support (PR #19):** Enabled native built-in web terminal on Android userspace via length-preserving PTY shell binary patching (`/bin/bash` -> `/bin///sh`), resilient prioritized shell fallback hierarchy (`$PREFIX/bin/bash` -> `runtime/bin/bash` -> `/system/bin/sh`), and proper `TERM=xterm-256color` / `TERMINFO` environment configuration.
-            * **AAPT Build Reliability:** Fixed `aapt` crash with `SIGABRT (134)` on Android ARM64 userspace builds by ensuring `ANDROID_DATA` environment export.
-            * **Security Hardening (Issue #6):** Completely removed hardcoded `android:debuggable="true"` from production builds, preventing unauthorized access to OAuth credentials and internal user files via `run-as`. Dev builds now isolate debuggable flags to `--dev` builds.
-            * **Media & File Picker Overhaul (Issue #8):** Replaced SAF-only document picker with universal native Android chooser. Users can now attach photos, videos, and files directly from Gallery, Google Photos, or File Managers with automatic persistent URI permissions.
-            * **OAuth & Browser Redirection Streamlined:** Completely eliminated 80ms disk polling and temporary files. Direct stdout capture and clean native browser intent dispatching without AIDL overhead or IPC deadlocks.
-            * **ARMv8.0-A CPU Architecture & SIMD Emulation:** Added transparent atomic & SIMD emulation (`liblse_compat.so`) for FEAT_LSE, FEAT_RDM, and FEAT_FCMA, resolving `FATAL ERROR: This binary was compiled with lse enabled` and `SIGILL` crashes on Snapdragon 685 (Cortex-A53 / Redmi Note 12).
-            * **Torch / Flashlight Hardware Bridge:** Integrated hardware torch control bridge and CLI utility (`torch on/off`).
-            * **Integrated Log Export & Diagnostics:** Added "Copy Logs" and "Save Logs" actions to the startup failure splash overlay for one-tap troubleshooting.
-            * **Autonomous Background Micro-Daemon (`agy-daemon`):** Background task engine with triggers for delays, intervals, file watching, and GitHub notifications.
+            * **Antigravity Core `2.42.0` (`go1.28-20261211-RC00`):** Core-served UI with authenticated bootstrap (`POST /auth/mint`), loopback HTTP hub transport (`--http_server_port`), updated OS-compatibility patches, and foreground stream recovery (`resume_stream_recovery.js`).
+            * **Built-in `agy-powertools` `v2.20.10`:** Runs natively inside Android WebView via `PowertoolsBridgeProxy`, `AndroidBridge.powertoolsRpc`, Closure IIFE scope bridge, `LoopbackSidecarProxy`, and automatic `nodejs` seed package installation.
+            * **Android 13 (API 33 / Tiramisu) Adaptation:** Preserves `targetSdkVersion="28"` for SELinux W^X binary execution while adding `READ_MEDIA_*` permissions, one-time runtime `POST_NOTIFICATIONS` request, `OnBackInvokedCallback`, `MediaStore.Downloads` fallback, `WindowInsetsController`, `setAlgorithmicDarkeningAllowed(false)`, `ClipDescription.EXTRA_IS_SENSITIVE`, `PackageInfoFlags`, `FLAG_IMMUTABLE` notification `PendingIntent`, and `DocumentsContractHelper` Downloads tree URI fixes (Issue #41).
 
             ---
 
             > [!NOTE]
-            > **Seamless Upgrades:** Built with the consistent embedded signing keystore. You can install this update directly over previous v2.x releases without uninstalling or losing local projects.
+            > **Terminal Sandbox Note (Issue #41):** If `run_command` fails with `fork/exec .../libloader.so: invalid argument`, disable **Enable Terminal Sandbox** in Antigravity settings.

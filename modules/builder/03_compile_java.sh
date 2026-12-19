@@ -12,6 +12,7 @@ mkdir -p "$OBJ_DIR"
 
 BUILD_DIR="${BUILD_DIR:-$(dirname "$OBJ_DIR")}"
 ARG_FILE="$BUILD_DIR/java_sources.txt"
+PROJECT_SOURCE_ROOT="${PROJECT_ROOT:-$(cd "$SRC_DIR/../../.." && pwd)}"
 
 JAVA_COUNT=$(find "$SRC_DIR" -name '*.java' | wc -l)
 GEN_COUNT=$(find "$GEN_DIR" -name '*.java' | wc -l)
@@ -20,7 +21,8 @@ GEN_COUNT=$(find "$GEN_DIR" -name '*.java' | wc -l)
 [ "$GEN_COUNT" -gt 0 ] || { echo "Error: no generated sources found under $GEN_DIR" >&2; exit 1; }
 
 mkdir -p "$BUILD_DIR"
-find "$SRC_DIR" "$GEN_DIR" -name '*.java' | sed 's/.*/"&"/' > "$ARG_FILE"
+find "$SRC_DIR" "$GEN_DIR" -name '*.java' \
+    | sed "s|^$PROJECT_SOURCE_ROOT/||; s/.*/\"&\"/" > "$ARG_FILE"
 
 javac -encoding UTF-8 -J-Dfile.encoding=UTF-8 \
     -source 1.8 -target 1.8 \

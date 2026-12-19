@@ -15,7 +15,7 @@ public final class WebSettingsFactory {
 
     public static final String DESKTOP_UA =
             "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
-                    + "Chrome/130.0.0.0 Safari/537.36 Antigravity/" + RuntimeConfig.CORE_VERSION;
+                    + "Chrome/134.0.0.0 Safari/537.36 Antigravity/" + RuntimeConfig.CORE_VERSION;
 
     private WebSettingsFactory() {
     }
@@ -60,6 +60,15 @@ public final class WebSettingsFactory {
                 settings.setOffscreenPreRaster(true);
             } catch (Exception e) {
                 Log.w(TAG, "setOffscreenPreRaster failed", e);
+            }
+        }
+        // Android 13+: prevent WebView algorithmic darkening from double-inverting
+        // Antigravity's native light/dark CSS themes.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            try {
+                settings.setAlgorithmicDarkeningAllowed(false);
+            } catch (Throwable t) {
+                Log.w(TAG, "setAlgorithmicDarkeningAllowed failed", t);
             }
         }
     }

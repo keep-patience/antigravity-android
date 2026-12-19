@@ -9,6 +9,8 @@ REPLACEMENT_CPU = bytes.fromhex("190000141f2003d51f2003d51f2003d51f2003d51f2003d
 TARGET_ATOMIC = bytes.fromhex("88f500f008a13591290080520801e9f8480000b4c0035fd61f2003d5")
 REPLACEMENT_ATOMIC = bytes.fromhex("88f500f008a13591090140f92a008052490000b4c0035fd60a0100f9")
 
+MODERN_GO_MARKERS = (b"go1.28-", b"go1.27-")
+
 def find_all(data: Union[bytes, bytearray, memoryview], pattern: bytes) -> List[int]:
     matches = []
     pos = 0
@@ -38,6 +40,9 @@ def apply(data: bytearray, verify: bool = False, dry_run: bool = False, allow_mi
     atomic_total = len(raw_atomic) + len(repl_atomic)
 
     if (cpu_total == 0 or atomic_total == 0):
+        if any(marker in data for marker in MODERN_GO_MARKERS):
+            info["status"] = "not_required_modern_go"
+            return True, info
         if allow_missing:
             info["status"] = "skipped_missing"
             return True, info

@@ -128,15 +128,15 @@ public final class RuntimeManager {
         cmd.add(CORE_VERSION);
         cmd.add("--override_user_agent_name");
         cmd.add("antigravity");
-        cmd.add("--https_server_port");
+        cmd.add("--http_server_port");
         cmd.add(String.valueOf(getHttpsPort()));
         cmd.add("--csrf_token");
         cmd.add(csrfToken);
         // Stable across builds: HOME/.gemini/<APP_DATA_DIR_NAME>.
         cmd.add("--app_data_dir");
         cmd.add(RuntimePaths.APP_DATA_DIR_NAME);
-        cmd.add("--web_bundle_path");
-        cmd.add(getWebDir().getAbsolutePath());
+        // Current Antigravity cores (2.41+) serve their matching UI bundle
+        // and RPC schema directly; do not pass a stale --web_bundle_path.
         cmd.add("--enable_sidecars");
 
         return cmd.toArray(new String[0]);

@@ -51,7 +51,10 @@ public class MainActivity extends Activity
 
     private static final String TAG = "MainActivity";
     private static final int REQUEST_STORAGE = 100;
+    private static final int REQUEST_POST_NOTIFICATIONS = 101;
     private static final int REQUEST_FILE_CHOOSER = 1002;
+    private static final String PREFS_NAME = "agy_permissions";
+    private static final String KEY_NOTIF_REQUESTED = "notif_perm_requested";
     private static final long SPLASH_TIMEOUT_MS = 60000;
     private static final long POLL_STARTUP_INTERVAL_MS = 50;
     private static final long POLL_READY_INTERVAL_MS = 1000;
@@ -59,6 +62,7 @@ public class MainActivity extends Activity
     public static volatile MainActivity activeActivity;
 
     private ValueCallback<Uri[]> filePathCallback;
+    private Object backInvokedCallback;
 
     private ThemeManager themeManager;
     private OAuthManager oauthManager;
@@ -163,6 +167,8 @@ public class MainActivity extends Activity
 
         splashDeadline = System.currentTimeMillis() + SPLASH_TIMEOUT_MS;
         requestStoragePermissions();
+        requestNotificationPermissionIfNeeded();
+        registerBackInvokedCallbackIfNeeded();
 
         startCoreService();
     }
@@ -229,6 +235,7 @@ public class MainActivity extends Activity
 
     @Override
     protected void onDestroy() {
+        unregisterBackInvokedCallbackIfNeeded();
         activityResumed = false;
         if (activeActivity == this) {
             activeActivity = null;
@@ -298,6 +305,10 @@ public class MainActivity extends Activity
         activeActivity = this;
         if (webViewHost != null) {
             AppLifecycle.resume(webViewHost.getWebView());
+            WebView wv = webViewHost.getWebView();
+            if (wv != null) {
+                wv.evaluateJavascript("window.dispatchEvent(new CustomEvent('agy:host-resume'));", null);
+            }
         }
         refreshTheme();
         handler.removeCallbacks(pollServer);
@@ -321,6 +332,60 @@ public class MainActivity extends Activity
         if (!BackNavigator.handle(webViewHost != null ? webViewHost.getWebView() : null)) {
             super.onBackPressed();
         }
+    }
+
+    private void requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return;
+        }
+        try {
+            if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                    == PackageManager.PERMISSION_GRANTED) {
+                return;
+            }
+            android.content.SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+            if (prefs.getBoolean(KEY_NOTIF_REQUESTED, false)) {
+                return;
+            }
+            prefs.edit().putBoolean(KEY_NOTIF_REQUESTED, true).apply();
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},
+                    REQUEST_POST_NOTIFICATIONS);
+        } catch (Throwable t) {
+            Log.w(TAG, "POST_NOTIFICATIONS request skipped: " + t.getMessage());
+        }
+    }
+
+    private void registerBackInvokedCallbackIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return;
+        }
+        try {
+            android.window.OnBackInvokedCallback cb = new android.window.OnBackInvokedCallback() {
+                @Override
+                public void onBackInvoked() {
+                    if (!BackNavigator.handle(webViewHost != null ? webViewHost.getWebView() : null)) {
+                        moveTaskToBack(true);
+                    }
+                }
+            };
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb);
+            this.backInvokedCallback = cb;
+        } catch (Throwable t) {
+            Log.w(TAG, "OnBackInvokedCallback registration failed: " + t.getMessage());
+        }
+    }
+
+    private void unregisterBackInvokedCallbackIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || backInvokedCallback == null) {
+            return;
+        }
+        try {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
+                    (android.window.OnBackInvokedCallback) backInvokedCallback);
+        } catch (Throwable ignored) {
+        }
+        backInvokedCallback = null;
     }
 
     private void requestStoragePermissions() {
@@ -368,7 +433,9 @@ public class MainActivity extends Activity
             try {
                 Intent defaultIntent = fileChooserParams.createIntent();
                 if (defaultIntent != null) {
+                    defaultIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     chooserIntent = Intent.createChooser(defaultIntent, "Select Media / Files");
+                    chooserIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 }
             } catch (Throwable t) {
                 Log.w(TAG, "fileChooserParams.createIntent failed: " + t.getMessage());
@@ -379,6 +446,7 @@ public class MainActivity extends Activity
         if (chooserIntent == null) {
             Intent contentIntent = new Intent(Intent.ACTION_GET_CONTENT);
             contentIntent.addCategory(Intent.CATEGORY_OPENABLE);
+            contentIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             contentIntent.setType("*/*");
             if (fileChooserParams != null) {
                 String[] acceptTypes = fileChooserParams.getAcceptTypes();

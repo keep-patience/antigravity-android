@@ -2,11 +2,15 @@ package com.agy.bridge;
 
 import android.content.Context;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
 
 import com.agy.runtime.RuntimeManager;
 import com.agy.shell.ShizukuBridge;
 import com.agy.theme.ThemeManager;
 import com.agy.ui.MainActivity;
+import com.agy.ui.webview.PowertoolsBridgeProxy;
+
+import org.json.JSONObject;
 
 import java.lang.ref.WeakReference;
 import java.nio.charset.Charset;
@@ -20,19 +24,26 @@ import java.security.SecureRandom;
  */
 public final class AndroidBridge {
 
+    private final Context appContext;
     private final UiBridge ui = new UiBridge();
     private final ThemeBridge themeBridge;
     private final EngineBridge engine;
     private final EngineConfigJson config;
     private final String blobBridgeToken = createBlobBridgeToken();
     private volatile WeakReference<MainActivity> activityRef;
+    private volatile WeakReference<WebView> webViewRef;
 
     public AndroidBridge(Context context, RuntimeManager runtime,
                          ShizukuBridge shizuku, ThemeManager theme) {
-        Context appContext = context.getApplicationContext();
+        this.appContext = context.getApplicationContext();
         this.themeBridge = new ThemeBridge(theme);
         this.engine = new EngineBridge(runtime);
         this.config = new EngineConfigJson(appContext, runtime, engine, shizuku, themeBridge);
+    }
+
+    /** Host WebView reference used to deliver asynchronous Powertools RPC replies. */
+    public void setWebView(WebView webView) {
+        this.webViewRef = webView != null ? new WeakReference<WebView>(webView) : null;
     }
 
     /** Host activity, used to dismiss the native splash once the UI has painted. */
@@ -122,6 +133,66 @@ public final class AndroidBridge {
     /** Native-only token inserted into the trusted top-level document. */
     public String getBlobBridgeToken() {
         return blobBridgeToken;
+    }
+
+    /** Forwards a Powertools RPC payload from the trusted top-level document to the Node sidecar. */
+    @JavascriptInterface
+    public void powertoolsRpc(String token, final String payloadJson) {
+        if (!matchesNativeBridgeToken(token) || payloadJson == null || payloadJson.isEmpty()) {
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                int reqId = 0;
+                boolean hasId = false;
+                try {
+                    JSONObject req = new JSONObject(payloadJson);
+                    if (req.has("id")) {
+                        reqId = req.getInt("id");
+                        hasId = true;
+                    }
+                } catch (Exception ignored) {
+                }
+                final String rawResp = PowertoolsBridgeProxy.forwardRpc(appContext, payloadJson);
+                String replyLiteral = rawResp;
+                try {
+                    JSONObject parsed = new JSONObject(rawResp);
+                    if (parsed.has("id")) {
+                        reqId = parsed.getInt("id");
+                        hasId = true;
+                    }
+                    if (parsed.has("reply")) {
+                        Object replyObj = parsed.get("reply");
+                        if (replyObj == null || replyObj == JSONObject.NULL) {
+                            replyLiteral = "null";
+                        } else if (replyObj instanceof String) {
+                            replyLiteral = JSONObject.quote((String) replyObj);
+                        } else {
+                            replyLiteral = replyObj.toString();
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+                if (!hasId) {
+                    return;
+                }
+                final int finalId = reqId;
+                final String finalReply = replyLiteral;
+                final WebView wv = webViewRef != null ? webViewRef.get() : null;
+                if (wv != null) {
+                    wv.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            wv.evaluateJavascript(
+                                    "globalThis.__agyPowertoolsReceive && globalThis.__agyPowertoolsReceive("
+                                            + finalId + "," + finalReply + ");",
+                                    null);
+                        }
+                    });
+                }
+            }
+        }, "PowertoolsRpc").start();
     }
 
     /** Saves a downloaded blob only for scripts holding the top-level document token. */

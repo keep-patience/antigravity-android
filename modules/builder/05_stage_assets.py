@@ -50,6 +50,16 @@ def stage_assets(staging_dir, no_bypass=False):
         shutil.copytree(web_src, web_dst, ignore=web_ignore)
         print(f"[OK] Staged web assets.")
 
+    plugins_src = os.path.join(PROJECT_ROOT, "plugins", "agy-powertools")
+    plugins_dst = os.path.join(assets_dir, "plugins", "agy-powertools")
+    if os.path.isdir(plugins_src):
+        print(f"[*] Staging bundled agy-powertools plugin -> {plugins_dst}...")
+        if os.path.exists(plugins_dst):
+            shutil.rmtree(plugins_dst)
+        os.makedirs(os.path.dirname(plugins_dst), exist_ok=True)
+        shutil.copytree(plugins_src, plugins_dst, ignore=shutil.ignore_patterns("node_modules", ".DS_Store", "*.log"))
+        print(f"[OK] Staged agy-powertools plugin.")
+
     env_src = os.path.join(PROJECT_ROOT, "env", "dist", "env")
     env_dst = os.path.join(assets_dir, "env")
     print(f"[*] Staging env assets from {env_src} -> {env_dst}...")

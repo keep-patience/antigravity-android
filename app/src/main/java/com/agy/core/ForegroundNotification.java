@@ -3,9 +3,14 @@ package com.agy.core;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
+import android.util.Log;
+
+import com.agy.ui.MainActivity;
 
 /** Builds and updates the low-importance ongoing core notification. */
 public final class ForegroundNotification {
@@ -37,7 +42,11 @@ public final class ForegroundNotification {
         NotificationManager manager =
                 (NotificationManager) service.getSystemService(Service.NOTIFICATION_SERVICE);
         if (manager != null) {
-            manager.notify(NOTIFICATION_ID, build(service, status));
+            try {
+                manager.notify(NOTIFICATION_ID, build(service, status));
+            } catch (SecurityException e) {
+                Log.w("ForegroundNotification", "notify blocked on Android 13+: " + e.getMessage());
+            }
         }
     }
 
@@ -47,6 +56,13 @@ public final class ForegroundNotification {
         if (icon == 0) {
             icon = android.R.drawable.stat_notify_sync;
         }
+        Intent launch = new Intent(service, MainActivity.class);
+        launch.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            piFlags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+        PendingIntent contentIntent = PendingIntent.getActivity(service, 0, launch, piFlags);
         Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(service, CHANNEL_ID)
                 : new Notification.Builder(service);
@@ -54,6 +70,7 @@ public final class ForegroundNotification {
                 .setContentTitle("Antigravity")
                 .setContentText(status)
                 .setSmallIcon(icon)
+                .setContentIntent(contentIntent)
                 .setOngoing(true)
                 .build();
     }

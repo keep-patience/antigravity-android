@@ -14,10 +14,11 @@ import android.webkit.WebViewClient;
 
 import com.agy.bridge.AndroidBridge;
 import com.agy.oauth.OAuthManager;
+import com.agy.theme.ThemeManager;
 import com.agy.util.SensitiveDataRedactor;
 import com.agy.util.TrustedCoreOrigin;
 
-/** WebView client: OAuth interception, loopback TLS, and static asset serving. */
+/** WebView client: OAuth interception, loopback TLS, sidecar proxy, and boot injection. */
 public final class AgyWebViewClient extends WebViewClient {
 
     private static final String TAG = "WebViewHost";
@@ -25,16 +26,24 @@ public final class AgyWebViewClient extends WebViewClient {
     private final Context context;
     private final OAuthManager oauth;
     private final LocalAssetServer assetServer;
+    private final LoopbackSidecarProxy sidecarProxy = new LoopbackSidecarProxy();
     private final AndroidBridge bridge;
+    private final ThemeManager theme;
     private final WebViewHost.Listener listener;
 
     public AgyWebViewClient(Context context, OAuthManager oauth, LocalAssetServer assetServer,
-                            AndroidBridge bridge, WebViewHost.Listener listener) {
+                            AndroidBridge bridge, ThemeManager theme, WebViewHost.Listener listener) {
         this.context = context;
         this.oauth = oauth;
         this.assetServer = assetServer;
         this.bridge = bridge;
+        this.theme = theme;
         this.listener = listener;
+    }
+
+    public AgyWebViewClient(Context context, OAuthManager oauth, LocalAssetServer assetServer,
+                            AndroidBridge bridge, WebViewHost.Listener listener) {
+        this(context, oauth, assetServer, bridge, null, listener);
     }
 
     @Override
@@ -55,11 +64,16 @@ public final class AgyWebViewClient extends WebViewClient {
         Log.i(TAG, "shouldOverrideUrlLoading url="
                 + SensitiveDataRedactor.safeUrl(uri.toString()));
         if (!request.isForMainFrame()) {
-            // The web UI intentionally embeds HTTPS previews. Keep those working,
-            // while refusing file/javascript/intent and other non-web subframes.
+            // The web UI embeds HTTPS previews and loopback HTTP sidecar iframes
+            // (Swarm board, Powertools aux pane). Refuse file/javascript/intent frames.
             String scheme = uri.getScheme();
-            return !"https".equalsIgnoreCase(scheme)
-                    && !"about".equalsIgnoreCase(scheme);
+            if ("https".equalsIgnoreCase(scheme) || "about".equalsIgnoreCase(scheme)) {
+                return false;
+            }
+            if (LoopbackSidecarProxy.isLoopbackSidecarUri(uri, bridge.getEnginePort())) {
+                return false;
+            }
+            return true;
         }
         return handleNavigation(v, uri.toString());
     }
@@ -150,8 +164,12 @@ public final class AgyWebViewClient extends WebViewClient {
         if (request == null || request.getUrl() == null) {
             return null;
         }
-        return assetServer.intercept(context, request.getUrl(), request.getMethod(),
-                bridge.getEnginePort());
+        int enginePort = bridge.getEnginePort();
+        WebResourceResponse sidecar = sidecarProxy.intercept(request, enginePort);
+        if (sidecar != null) {
+            return sidecar;
+        }
+        return assetServer.intercept(context, request, bridge, theme);
     }
 
     @Override

@@ -1,0 +1,3 @@
+# Seed packages installed best-effort on first launch via pkg.
+# nodejs (>=22.13) is required to run the bundled agy-powertools sidecar.
+nodejs

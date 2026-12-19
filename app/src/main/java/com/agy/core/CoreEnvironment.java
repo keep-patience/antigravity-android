@@ -28,6 +28,7 @@ public final class CoreEnvironment {
                 + " projectsDir=" + rm.getProjectsDir().getAbsolutePath()
                 + " TMPDIR=" + rm.appContext().getCacheDir().getAbsolutePath());
         env.put("SSL_CERT_FILE", rm.getCertFile().getAbsolutePath());
+        env.put("NODE_EXTRA_CA_CERTS", rm.getCertFile().getAbsolutePath());
         String inheritedPath = env.get("PATH");
         env.put("PATH", bin.getAbsolutePath()
                 + (inheritedPath == null || inheritedPath.isEmpty() ? "" : ":" + inheritedPath));
@@ -61,6 +62,13 @@ public final class CoreEnvironment {
         // Emits "ANTIGRAVITY_OPEN_URL: <url>" directly to stdout from language_server
         // so OpenUrlWatcher captures the auth URL and opens the external browser reliably.
         env.put("ANTIGRAVITY_VSCODE_HOST", "1");
+        // Require the authenticated, short-lived bootstrap token before the
+        // core exposes its current UI to the embedded WebView.
+        env.put("AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP", "1");
+        // Signal Android host + Powertools WebView bridge mode to sidecars.
+        env.put("AGY_ANDROID", "1");
+        env.put("AGY_POWERTOOLS_WEBVIEW_BRIDGE", "1");
+        env.put("AGY_ENGINE_PORT", String.valueOf(rm.getHttpsPort()));
         // Configure browser and desktop environment so core OAuth/open tools find the browser
         File xdgOpen = new File(bin, "xdg-open");
         env.put("BROWSER", xdgOpen.getAbsolutePath());

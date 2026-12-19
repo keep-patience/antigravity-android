@@ -1,6 +1,9 @@
 package com.agy.runtime;
 
 import android.content.Context;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.util.Log;
 
 import com.agy.install.EnvInstaller;
@@ -60,6 +63,8 @@ public final class CoreInstaller {
         rm.writeNetworkConfig();
         rm.startNetworkMonitor();
         OnboardingSeeder.seed(ctx, rm.getAppDataDir(), rm.getProjectsDir());
+        // Install and enable the bundled agy-powertools plugin (non-destructive).
+        PowertoolsInstaller.install(ctx, rm);
         // Always ensure fallback shells and open-url shims are installed
         // in runtime/bin immediately regardless of whether the bionic prefix is extracted.
         ShellBridgeInstaller.installFallbackBridges(rm.getBinDir(), ctx);
@@ -99,14 +104,20 @@ public final class CoreInstaller {
         }
     }
 
+    @SuppressWarnings("deprecation")
     private static boolean isWebExtracted(RuntimeManager rm) {
         File marker = new File(rm.getWebDir(), RuntimePaths.WEB_MARKER);
-        if (!marker.isFile() || !new File(rm.getWebDir(), "main.js").isFile()) {
+        File shim = new File(rm.getWebDir(), "android-shims/powertools_loader.js");
+        if (!marker.isFile() || !shim.isFile()) {
             return false;
         }
         try {
-            long lastUpdate = rm.appContext().getPackageManager()
-                    .getPackageInfo(rm.appContext().getPackageName(), 0).lastUpdateTime;
+            PackageManager pm = rm.appContext().getPackageManager();
+            String pkg = rm.appContext().getPackageName();
+            PackageInfo pi = Build.VERSION.SDK_INT >= 33
+                    ? pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
+                    : pm.getPackageInfo(pkg, 0);
+            long lastUpdate = pi.lastUpdateTime;
             if (marker.lastModified() < lastUpdate) {
                 Log.i(TAG, "APK updated; refreshing assets/web");
                 return false;

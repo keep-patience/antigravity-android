@@ -3,6 +3,8 @@ package com.agy.ui.download;
 import android.Manifest;
 import android.app.Activity;
 import android.app.DownloadManager;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.media.MediaScannerConnection;
@@ -11,6 +13,7 @@ import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.MediaStore;
 import android.util.Base64;
 import android.util.Log;
 import android.webkit.CookieManager;
@@ -67,6 +70,11 @@ public final class FileDownloader {
     }
 
     public static boolean hasStoragePermission(Context context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // On Android 10–13+, saving to Downloads via MediaStore requires no storage permission;
+            // direct file writes also work when MANAGE_EXTERNAL_STORAGE is granted.
+            return true;
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             return context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
                     == PackageManager.PERMISSION_GRANTED;
@@ -77,7 +85,7 @@ public final class FileDownloader {
     public static void requestStoragePermission(Activity activity, DownloadTask task) {
         pendingTask = task;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            Toast.makeText(activity, "Требуется доступ к файлам для скачивания", Toast.LENGTH_SHORT).show();
+            Toast.makeText(activity, "Storage permission is required to download files", Toast.LENGTH_SHORT).show();
             activity.requestPermissions(new String[]{
                     Manifest.permission.WRITE_EXTERNAL_STORAGE,
                     Manifest.permission.READ_EXTERNAL_STORAGE
@@ -101,7 +109,7 @@ public final class FileDownloader {
             }
         } else {
             pendingTask = null;
-            Toast.makeText(activity, "Разрешение на доступ к файлам отклонено", Toast.LENGTH_LONG).show();
+            Toast.makeText(activity, "Storage permission denied", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -148,7 +156,7 @@ public final class FileDownloader {
                 String safeName = URLUtil.guessFileName(rawUrl, task.contentDisposition, task.mimeType);
                 extractBlobViaJs(webView, rawUrl, safeName, task.mimeType);
             } else {
-                Toast.makeText(activity, "Невозможно скачать blob без WebView", Toast.LENGTH_SHORT).show();
+                Toast.makeText(activity, "Cannot download blob without WebView", Toast.LENGTH_SHORT).show();
             }
             return;
         }
@@ -161,7 +169,7 @@ public final class FileDownloader {
                 || uri.getHost() == null || uri.getHost().isEmpty()
                 || uri.getUserInfo() != null) {
             Log.w(TAG, "refusing non-web or credential-bearing download URL");
-            Toast.makeText(activity, "Недопустимый адрес загрузки", Toast.LENGTH_SHORT).show();
+            Toast.makeText(activity, "Invalid download URL", Toast.LENGTH_SHORT).show();
             return;
         }
         if (TrustedCoreOrigin.matches(uri, RuntimeConfig.httpsPort(activity))) {
@@ -181,7 +189,7 @@ public final class FileDownloader {
                 fileName = "download_" + System.currentTimeMillis();
             }
             request.setTitle(fileName);
-            request.setDescription("Скачивание файла");
+            request.setDescription("Downloading file");
             request.allowScanningByMediaScanner();
             request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
             request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
@@ -197,7 +205,7 @@ public final class FileDownloader {
             DownloadManager dm = (DownloadManager) activity.getSystemService(Context.DOWNLOAD_SERVICE);
             if (dm != null) {
                 dm.enqueue(request);
-                Toast.makeText(activity, "Скачивание: " + fileName, Toast.LENGTH_SHORT).show();
+                Toast.makeText(activity, "Downloading: " + fileName, Toast.LENGTH_SHORT).show();
                 Log.i(TAG, "Download enqueued: " + fileName + " url="
                         + SensitiveDataRedactor.safeUrl(rawUrl));
             }
@@ -251,38 +259,40 @@ public final class FileDownloader {
                     }
                     byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
 
-                    File downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-                    if (!downloadsDir.exists() && !downloadsDir.mkdirs() && !downloadsDir.isDirectory()) {
-                        throw new IOException("cannot create Downloads directory");
-                    }
-
                     String name = safeFileName(filename);
                     if (name.isEmpty()) {
                         name = "download_" + System.currentTimeMillis();
                     }
-                    File target = getSafeUniqueFile(downloadsDir, name);
-
-                    try (FileOutputStream fos = new FileOutputStream(target)) {
-                        fos.write(bytes);
-                        fos.flush();
+                    final String savedLabel;
+                    if (useMediaStoreDownloads()) {
+                        savedLabel = writeBytesViaMediaStore(context, name, mimeType, bytes);
+                    } else {
+                        File downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                        if (!downloadsDir.exists() && !downloadsDir.mkdirs() && !downloadsDir.isDirectory()) {
+                            throw new IOException("cannot create Downloads directory");
+                        }
+                        File target = getSafeUniqueFile(downloadsDir, name);
+                        try (FileOutputStream fos = new FileOutputStream(target)) {
+                            fos.write(bytes);
+                            fos.flush();
+                        }
+                        MediaScannerConnection.scanFile(context, new String[]{target.getAbsolutePath()}, null, null);
+                        savedLabel = target.getName();
                     }
-
-                    final File savedFile = target;
-                    MediaScannerConnection.scanFile(context, new String[]{savedFile.getAbsolutePath()}, null, null);
 
                     new Handler(Looper.getMainLooper()).post(new Runnable() {
                         @Override
                         public void run() {
-                            Toast.makeText(context, "Сохранено в Загрузки: " + savedFile.getName(), Toast.LENGTH_LONG).show();
+                            Toast.makeText(context, "Saved to Downloads: " + savedLabel, Toast.LENGTH_LONG).show();
                         }
                     });
-                    Log.i(TAG, "Blob saved to: " + savedFile.getAbsolutePath());
+                    Log.i(TAG, "Blob saved: " + savedLabel);
                 } catch (final Exception e) {
                     Log.e(TAG, "Failed to save blob", e);
                     new Handler(Looper.getMainLooper()).post(new Runnable() {
                         @Override
                         public void run() {
-                            Toast.makeText(context, "Ошибка сохранения файла: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                            Toast.makeText(context, "Failed to save file: " + e.getMessage(), Toast.LENGTH_SHORT).show();
                         }
                     });
                 }
@@ -320,44 +330,101 @@ public final class FileDownloader {
                     if (fileName.isEmpty()) {
                         fileName = "download_" + System.currentTimeMillis();
                     }
-                    File downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-                    if (!downloadsDir.exists() && !downloadsDir.mkdirs() && !downloadsDir.isDirectory()) {
-                        throw new IOException("cannot create Downloads directory");
-                    }
-
-                    File target = getSafeUniqueFile(downloadsDir, fileName);
-
-                    try (InputStream in = conn.getInputStream();
-                         OutputStream out = new FileOutputStream(target)) {
-                        byte[] buffer = new byte[8192];
-                        int read;
-                        while ((read = in.read(buffer)) != -1) {
-                            out.write(buffer, 0, read);
+                    final String savedLabel;
+                    if (useMediaStoreDownloads()) {
+                        savedLabel = writeStreamViaMediaStore(activity, fileName, type, conn.getInputStream());
+                    } else {
+                        File downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                        if (!downloadsDir.exists() && !downloadsDir.mkdirs() && !downloadsDir.isDirectory()) {
+                            throw new IOException("cannot create Downloads directory");
                         }
-                        out.flush();
+                        File target = getSafeUniqueFile(downloadsDir, fileName);
+                        try (InputStream in = conn.getInputStream();
+                             OutputStream out = new FileOutputStream(target)) {
+                            byte[] buffer = new byte[8192];
+                            int read;
+                            while ((read = in.read(buffer)) != -1) {
+                                out.write(buffer, 0, read);
+                            }
+                            out.flush();
+                        }
+                        MediaScannerConnection.scanFile(activity, new String[]{target.getAbsolutePath()}, null, null);
+                        savedLabel = target.getName();
                     }
-
-                    final File savedFile = target;
-                    MediaScannerConnection.scanFile(activity, new String[]{savedFile.getAbsolutePath()}, null, null);
 
                     new Handler(Looper.getMainLooper()).post(new Runnable() {
                         @Override
                         public void run() {
-                            Toast.makeText(activity, "Сохранено в Загрузки: " + savedFile.getName(), Toast.LENGTH_LONG).show();
+                            Toast.makeText(activity, "Saved to Downloads: " + savedLabel, Toast.LENGTH_LONG).show();
                         }
                     });
-                    Log.i(TAG, "Direct download saved: " + savedFile.getAbsolutePath());
+                    Log.i(TAG, "Direct download saved: " + savedLabel);
                 } catch (final Exception e) {
                     Log.e(TAG, "Direct download failed", e);
                     new Handler(Looper.getMainLooper()).post(new Runnable() {
                         @Override
                         public void run() {
-                            Toast.makeText(activity, "Ошибка скачивания: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                            Toast.makeText(activity, "Download failed: " + e.getMessage(), Toast.LENGTH_SHORT).show();
                         }
                     });
                 }
             }
         }).start();
+    }
+
+    private static boolean useMediaStoreDownloads() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return false;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return !Environment.isExternalStorageManager();
+        }
+        return true;
+    }
+
+    private static String writeBytesViaMediaStore(Context context, String fileName,
+                                                  String mimeType, byte[] data) throws IOException {
+        return writeStreamViaMediaStore(context, fileName, mimeType,
+                new java.io.ByteArrayInputStream(data));
+    }
+
+    private static String writeStreamViaMediaStore(Context context, String fileName,
+                                                   String mimeType, InputStream in) throws IOException {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            throw new IOException("MediaStore.Downloads requires API 29+");
+        }
+        ContentResolver resolver = context.getContentResolver();
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+        if (mimeType != null && !mimeType.trim().isEmpty()) {
+            values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType.trim());
+        }
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+        values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+
+        Uri itemUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        if (itemUri == null) {
+            throw new IOException("cannot insert MediaStore download entry");
+        }
+        try (InputStream input = in;
+             OutputStream out = resolver.openOutputStream(itemUri)) {
+            if (out == null) {
+                throw new IOException("cannot open MediaStore output stream");
+            }
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+            }
+            out.flush();
+        } catch (IOException e) {
+            resolver.delete(itemUri, null, null);
+            throw e;
+        }
+        ContentValues done = new ContentValues();
+        done.put(MediaStore.MediaColumns.IS_PENDING, 0);
+        resolver.update(itemUri, done, null, null);
+        return fileName;
     }
 
     private static String safeFileName(String filename) {

@@ -35,10 +35,11 @@ public final class WebViewHost {
         this.oauth = oauth;
         this.bridge = bridge;
         this.webView = WebViewFactory.create(context, bridge, theme);
+        bridge.setWebView(this.webView);
         this.webView.setWebChromeClient(new AgyWebChromeClient(
                 new PopupWindowHandler(context, oauth), fileChooserCallback));
         this.webView.setWebViewClient(new AgyWebViewClient(
-                context, oauth, new LocalAssetServer(), bridge, new Listener() {
+                context, oauth, new LocalAssetServer(), bridge, theme, new Listener() {
             @Override
             public void onPageFinished(String url) {
                 if (WebViewHost.this.listener != null) {
