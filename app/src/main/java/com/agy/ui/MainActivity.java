@@ -169,6 +169,7 @@ public class MainActivity extends Activity
         requestStoragePermissions();
         requestNotificationPermissionIfNeeded();
         registerBackInvokedCallbackIfNeeded();
+        com.agy.shell.PrivilegeManager.bootstrapAsync(this);
 
         startCoreService();
     }

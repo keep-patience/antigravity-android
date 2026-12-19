@@ -80,7 +80,26 @@ AGY includes an ultra-fast, native package manager (`pkg`) written in Bash & AWK
 
 ---
 
-## 4. Elevated Operations via Shizuku (`rish`)
+## 4. Highest-Privilege Operations (Root `su`/`sudo` & Shizuku `rish`)
+
+AGY supports automatic privilege escalation across **Root (`uid=0`)** and **Shizuku ADB shell (`uid=2000`)**:
+
+### A. Root Access (`su` / `sudo`) — Highest Priority (`uid=0`)
+- Wrappers at `$HOME/runtime/bin/su` and `$HOME/runtime/bin/sudo` automatically strip `LD_PRELOAD` and `LD_LIBRARY_PATH` and locate the real Magisk / KernelSU / APatch / system `su` binary.
+- **Usage:**
+  ```bash
+  su -c "id"
+  sudo ls -la /data/adb
+  ```
+- On launch, `PrivilegeManager` probes Root and automatically grants `POST_NOTIFICATIONS`, `MANAGE_EXTERNAL_STORAGE`, Doze whitelist, and disables Android 12–13+ Phantom Process Killer limits.
+
+### B. Auto-Escalation (`agy-elevated`)
+- Use `agy-elevated "<command>"` to automatically run at the highest granted privilege tier: **Root (`uid=0`) → Shizuku (`uid=2000`) → `/system/bin/sh`**.
+  ```bash
+  agy-elevated "pm list packages -3"
+  ```
+
+### C. Elevated Operations via Shizuku (`rish`, `uid=2000`)
 
 The agent has native access to Shizuku's elevated ADB shell (`uid=2000(shell)`):
 - **Executable Location:** `$PREFIX/bin/rish` (invoked via `rish -c "<command>"`).

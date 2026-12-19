@@ -7,6 +7,7 @@ import com.agy.BuildConfig;
 import com.agy.log.CommandHistory;
 import com.agy.log.CommandRecord;
 import com.agy.log.LogRingBuffer;
+import com.agy.shell.RootBridge;
 
 import org.json.JSONObject;
 
@@ -39,7 +40,27 @@ public final class ExecHandler {
         String source = payload.optString("source", "agent");
         long timeoutMs = payload.optLong("timeout_ms", 30000);
         boolean useRish = payload.optBoolean("rish", false);
+        boolean useRoot = payload.optBoolean("root", false) || payload.optBoolean("su", false);
+        boolean elevated = payload.optBoolean("elevated", false);
+        String privilegeReq = payload.optString("privilege", "").trim().toLowerCase();
         String cwdPath = payload.optString("cwd", context.getFilesDir().getAbsolutePath());
+
+        if ("root".equals(privilegeReq) || "su".equals(privilegeReq)) {
+            useRoot = true;
+        } else if ("shizuku".equals(privilegeReq) || "rish".equals(privilegeReq)) {
+            useRish = true;
+        } else if ("auto".equals(privilegeReq)) {
+            elevated = true;
+        }
+
+        if (elevated && !useRoot && !useRish) {
+            if (RootBridge.isGrantedCached() || (RootBridge.isBinaryAvailable() && RootBridge.checkRootGranted(8000))) {
+                useRoot = true;
+            } else if (new File(resolveRishPath()).canExecute()) {
+                useRish = true;
+            }
+        }
+        String privilegeUsed = useRoot ? "root" : (useRish ? "shizuku" : "sandbox");
 
         String cmdId = "cmd_" + System.currentTimeMillis() + "_" + UUID.randomUUID().toString().substring(0, 4);
         long startTime = System.currentTimeMillis();
@@ -67,42 +88,54 @@ public final class ExecHandler {
         String status = "ERROR";
 
         try {
-            ProcessBuilder pb;
-            if (useRish) {
-                pb = new ProcessBuilder(resolveRishPath(), "-c", cmd);
+            if (useRoot) {
+                File cwd = new File(cwdPath);
+                RootBridge.Result r = RootBridge.exec(cmd, cwd.isDirectory() ? cwd : null, timeoutMs);
+                exitCode = r.exitCode;
+                stdoutBuf.append(r.stdout);
+                stderrBuf.append(r.stderr);
+                status = r.timedOut ? "TIMEOUT" : (r.exitCode == 0 ? "SUCCESS" : "FAILED");
             } else {
-                pb = new ProcessBuilder("/system/bin/sh", "-c", cmd);
-            }
+                ProcessBuilder pb;
+                if (useRish) {
+                    pb = new ProcessBuilder(resolveRishPath(), "-c", cmd);
+                } else {
+                    pb = new ProcessBuilder("/system/bin/sh", "-c", cmd);
+                }
 
-            File cwd = new File(cwdPath);
-            if (cwd.isDirectory()) {
-                pb.directory(cwd);
-            }
+                File cwd = new File(cwdPath);
+                if (cwd.isDirectory()) {
+                    pb.directory(cwd);
+                }
 
-            String home = context.getFilesDir().getAbsolutePath();
-            pb.environment().put("HOME", home);
-            pb.environment().put("PATH", home + "/usr/bin:" + home + "/runtime/bin:/system/bin:" + System.getenv("PATH"));
-            pb.environment().put("RISH_APPLICATION_ID", context.getPackageName());
-            pb.environment().remove("LD_LIBRARY_PATH");
+                String home = context.getFilesDir().getAbsolutePath();
+                pb.environment().put("HOME", home);
+                pb.environment().put("PATH", home + "/usr/bin:" + home + "/runtime/bin:/system/bin:" + System.getenv("PATH"));
+                pb.environment().put("RISH_APPLICATION_ID", context.getPackageName());
+                pb.environment().remove("LD_LIBRARY_PATH");
+                if (useRish) {
+                    pb.environment().remove("LD_PRELOAD");
+                }
 
-            Process proc = pb.start();
+                Process proc = pb.start();
 
-            // Read stdout and stderr in background threads to avoid buffer deadlocks
-            Thread outThread = new Thread(() -> drainStream(proc.getInputStream(), stdoutBuf), "StdoutDrain");
-            Thread errThread = new Thread(() -> drainStream(proc.getErrorStream(), stderrBuf), "StderrDrain");
-            outThread.start();
-            errThread.start();
+                // Read stdout and stderr in background threads to avoid buffer deadlocks
+                Thread outThread = new Thread(() -> drainStream(proc.getInputStream(), stdoutBuf), "StdoutDrain");
+                Thread errThread = new Thread(() -> drainStream(proc.getErrorStream(), stderrBuf), "StderrDrain");
+                outThread.start();
+                errThread.start();
 
-            boolean finished = proc.waitFor(timeoutMs, TimeUnit.MILLISECONDS);
-            if (finished) {
-                exitCode = proc.exitValue();
-                outThread.join(500);
-                errThread.join(500);
-                status = (exitCode == 0) ? "SUCCESS" : "FAILED";
-            } else {
-                proc.destroy();
-                status = "TIMEOUT";
-                stderrBuf.append("\n[Process timed out after ").append(timeoutMs).append("ms]");
+                boolean finished = proc.waitFor(timeoutMs, TimeUnit.MILLISECONDS);
+                if (finished) {
+                    exitCode = proc.exitValue();
+                    outThread.join(500);
+                    errThread.join(500);
+                    status = (exitCode == 0) ? "SUCCESS" : "FAILED";
+                } else {
+                    proc.destroy();
+                    status = "TIMEOUT";
+                    stderrBuf.append("\n[Process timed out after ").append(timeoutMs).append("ms]");
+                }
             }
         } catch (Exception e) {
             status = "ERROR";
@@ -133,6 +166,7 @@ public final class ExecHandler {
         JSONObject resp = record.toJson();
         try {
             resp.put("ok", "SUCCESS".equals(status));
+            resp.put("privilege_used", privilegeUsed);
         } catch (Exception ignored) {}
         return resp;
     }

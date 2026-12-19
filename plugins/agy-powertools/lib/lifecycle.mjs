@@ -253,12 +253,13 @@ function isStaleOperationLock({ owner, mtimeMs }, activeLocks) {
   return false;
 }
 
-const LINK_UNSUPPORTED_CODES = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EXDEV', 'EINVAL', 'EMLINK']);
+const LINK_UNSUPPORTED_CODES = new Set(['EACCES', 'EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EXDEV', 'EINVAL', 'EMLINK']);
 
 export function acquireOperationLock(paths, path, busyMessage, activeLocks) {
   const owner = { pid: process.pid, nonce: randomUUID(), startedAt: Date.now() };
   const staged = assertPinnedPath(paths, `${path}.${owner.nonce}.tmp`);
-  let linksUnsupported = false;
+  // Android SELinux denies hard-link creation inside app-private data dirs (EACCES).
+  let linksUnsupported = process.env.AGY_ANDROID === '1' || process.platform === 'android';
   function create(target) {
     if (!linksUnsupported) {
       try {

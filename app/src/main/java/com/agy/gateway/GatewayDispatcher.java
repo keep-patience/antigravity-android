@@ -11,6 +11,7 @@ import org.json.JSONObject;
  */
 public final class GatewayDispatcher {
 
+    private final Context context;
     private final NotificationHandler notificationHandler;
     private final BrowserHandler browserHandler;
     private final PowerHandler powerHandler;
@@ -21,6 +22,7 @@ public final class GatewayDispatcher {
     private final ExecHandler execHandler;
 
     public GatewayDispatcher(Context context, LogRingBuffer logBuffer) {
+        this.context = context.getApplicationContext();
         this.notificationHandler = new NotificationHandler(context);
         this.browserHandler = new BrowserHandler(context);
         this.powerHandler = new PowerHandler(context);
@@ -62,6 +64,8 @@ public final class GatewayDispatcher {
                 return logsResp;
             case "exec":
                 return execHandler.handle(payload);
+            case "privilege_status":
+                return com.agy.shell.PrivilegeManager.statusJson(context);
             case "commands":
                 JSONObject cmdResp = new JSONObject();
                 try {

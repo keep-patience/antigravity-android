@@ -1,3 +1,15 @@
+# Antigravity for Android v2.6.1
+
+## Fixes & Enhancements (v2.6.1)
+
+* **Powertools Settings Save Fix (`EACCES: link` on Android SELinux):** Updated `plugins/agy-powertools/lib/lifecycle.mjs` to add `EACCES` to `LINK_UNSUPPORTED_CODES` and bypass hard-link lock creation on Android (`AGY_ANDROID=1`), falling back directly to exclusive atomic `openSync(target, 'wx', 0o600)`. Fixes saving language (e.g., switching to Chinese) and all Powertools settings on Android 13.
+* **Root (`uid=0`) + Shizuku (`uid=2000`) Highest-Privilege Support:**
+  * Added `RootBridge.java` (Magisk, KernelSU, APatch, system `su` detection and clean-env execution) and `PrivilegeManager.java` (automatic launch-time bootstrap for `POST_NOTIFICATIONS`, `MANAGE_EXTERNAL_STORAGE`, Doze whitelist, and Android 12–13+ Phantom Process Killer relaxation when Root is granted, falling back to Shizuku `rish`).
+  * Updated `ExecHandler.java` (`root`, `su`, `rish`, `elevated`, `privilege: "root"|"shizuku"|"auto"`), `GatewayDispatcher.java` (`privilege_status`), `DeviceHandler.java`, `EngineConfigJson.java`, and `MainActivity.java`.
+  * Added `runtime/bin/su`, `runtime/bin/sudo`, and `runtime/bin/agy-elevated` shims in `ShellBridgeInstaller.java` (`BRIDGE_FORMAT = 3`) and documented them in `AGENTS.md`.
+
+---
+
 # Antigravity for Android v2.6.0
 
 ## Highlights (v2.6.0)

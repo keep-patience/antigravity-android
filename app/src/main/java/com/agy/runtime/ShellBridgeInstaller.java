@@ -35,7 +35,7 @@ public final class ShellBridgeInstaller {
     /** Records which prefix the bulk bridges were generated for. Bump when the
      *  bridge script format changes so a warm launch regenerates them once. */
     private static final String BRIDGE_MARKER = ".agy-bridges";
-    private static final int BRIDGE_FORMAT = 2;
+    private static final int BRIDGE_FORMAT = 3;
 
     private ShellBridgeInstaller() {
     }
@@ -60,6 +60,65 @@ public final class ShellBridgeInstaller {
             writeScript(sh, "#!/system/bin/sh\n# AGY fallback shell\nexec /system/bin/sh \"$@\"\n");
         }
         writeTorchShims(bin, context);
+        writePrivilegeShims(bin, context);
+    }
+
+    public static synchronized void writePrivilegeShims(File bin, android.content.Context context) {
+        String pkg = (context != null) ? context.getPackageName() : "com.agy";
+        String findSuBlock = "REAL_SU=\"\"\n"
+                + "for _c in /system/bin/su /system/xbin/su /sbin/su /su/bin/su /vendor/bin/su "
+                + "/data/adb/ksu/bin/su /data/adb/ap/bin/su /debug_ramdisk/su /product/bin/su; do\n"
+                + "  if [ -x \"$_c\" ]; then REAL_SU=\"$_c\"; break; fi\n"
+                + "done\n";
+
+        String suScript = "#!/system/bin/sh\n"
+                + "# AGY Root (su) bridge: strips glibc/Termux LD_* env before exec.\n"
+                + "unset LD_PRELOAD LD_LIBRARY_PATH\n"
+                + findSuBlock
+                + "if [ -z \"$REAL_SU\" ]; then\n"
+                + "  echo \"su: no system su binary found (install Magisk/KernelSU/APatch or use rish)\" >&2\n"
+                + "  exit 127\n"
+                + "fi\n"
+                + "exec \"$REAL_SU\" \"$@\"\n";
+
+        String sudoScript = "#!/system/bin/sh\n"
+                + "# AGY sudo bridge -> delegates to system su -c.\n"
+                + "unset LD_PRELOAD LD_LIBRARY_PATH\n"
+                + findSuBlock
+                + "if [ -z \"$REAL_SU\" ]; then\n"
+                + "  echo \"sudo: no system su binary found (use rish for Shizuku ADB shell)\" >&2\n"
+                + "  exit 127\n"
+                + "fi\n"
+                + "if [ \"$#\" -eq 0 ]; then\n"
+                + "  exec \"$REAL_SU\"\n"
+                + "fi\n"
+                + "if [ \"$1\" = \"-c\" ]; then\n"
+                + "  exec \"$REAL_SU\" \"$@\"\n"
+                + "fi\n"
+                + "exec \"$REAL_SU\" -c \"$*\"\n";
+
+        String elevatedScript = "#!/system/bin/sh\n"
+                + "# AGY auto-escalation wrapper: Root (uid=0) -> Shizuku (uid=2000) -> /system/bin/sh.\n"
+                + "unset LD_PRELOAD LD_LIBRARY_PATH\n"
+                + "export RISH_APPLICATION_ID=\"${RISH_APPLICATION_ID:-" + pkg + "}\"\n"
+                + "if [ \"$#\" -eq 0 ]; then\n"
+                + "  echo \"usage: agy-elevated <command...>\" >&2\n"
+                + "  exit 2\n"
+                + "fi\n"
+                + "CMD=\"$*\"\n"
+                + findSuBlock
+                + "if [ -n \"$REAL_SU\" ] && [ \"$(\"$REAL_SU\" -c 'id -u' 2>/dev/null)\" = \"0\" ]; then\n"
+                + "  exec \"$REAL_SU\" -c \"$CMD\"\n"
+                + "fi\n"
+                + "BASEDIR=\"$(CDPATH= cd -- \"$(dirname -- \"$0\")\" 2>/dev/null && pwd)\"\n"
+                + "if [ -x \"$BASEDIR/rish\" ]; then\n"
+                + "  exec \"$BASEDIR/rish\" -c \"$CMD\"\n"
+                + "fi\n"
+                + "exec /system/bin/sh -c \"$CMD\"\n";
+
+        writeScript(new File(bin, "su"), suScript);
+        writeScript(new File(bin, "sudo"), sudoScript);
+        writeScript(new File(bin, "agy-elevated"), elevatedScript);
     }
 
     public static synchronized void writeTorchShims(File bin, android.content.Context context) {
@@ -139,7 +198,8 @@ public final class ShellBridgeInstaller {
             for (File toolFile : prefixTools) {
                 if (toolFile.isFile()) {
                     String name = toolFile.getName();
-                    if ("rish".equals(name) || isOpenUrlShim(name)) {
+                    if ("rish".equals(name) || "su".equals(name) || "sudo".equals(name)
+                            || "agy-elevated".equals(name) || isOpenUrlShim(name)) {
                         continue;
                     }
                     writeBridge(new File(bin, name), prefix, name, appId);

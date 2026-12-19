@@ -65,6 +65,12 @@ public final class DeviceHandler {
             // Memory
             Runtime rt = Runtime.getRuntime();
             resp.put("memory_free_mb", (rt.maxMemory() - (rt.totalMemory() - rt.freeMemory())) / (1024 * 1024));
+
+            // Privilege status
+            resp.put("root_available", com.agy.shell.RootBridge.isBinaryAvailable());
+            resp.put("root_granted", com.agy.shell.RootBridge.isGrantedCached());
+            resp.put("shizuku_available", new com.agy.shell.ShizukuBridge(context).isAvailable());
+            resp.put("privilege_mode", com.agy.shell.PrivilegeManager.getPrivilegeMode(context));
         } catch (Exception e) {
             try {
                 resp.put("ok", false);

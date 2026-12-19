@@ -44,6 +44,9 @@ public final class EngineConfigJson {
             o.put("tmpDir", appContext.getCacheDir().getAbsolutePath());
             o.put("appDataDir", runtime.getAppDataDir().getAbsolutePath());
             o.put("shizukuAvailable", shizuku.isAvailable());
+            o.put("rootAvailable", com.agy.shell.RootBridge.isBinaryAvailable());
+            o.put("rootGranted", com.agy.shell.RootBridge.isGrantedCached());
+            o.put("privilegeMode", com.agy.shell.PrivilegeManager.getPrivilegeMode(appContext));
             o.put("theme", theme.getTheme());
             return o.toString();
         } catch (Exception e) {
