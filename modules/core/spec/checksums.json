@@ -1,7 +1,7 @@
 {
   "archive": {
     "filename": "language_server.tar.gz",
-    "sha256": "95e6852e90065aafe5dba9456b761e4a8e9e945a4b6a22188867b56748e3f81a"
+    "sha256": "8d8ee06910ff64f99e3ce0148903801c9d966d34a9539a741a0b5d2068d259ac"
   },
   "binary": {
     "filename": "language_server",
